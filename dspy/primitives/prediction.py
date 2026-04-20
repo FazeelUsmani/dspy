@@ -1,7 +1,11 @@
+from typing import Generic, TypeVar, cast
+
 from dspy.primitives.example import Example
 
+S_co = TypeVar("S_co", covariant=True)
 
-class Prediction(Example):
+
+class Prediction(Example, Generic[S_co]):
     """A prediction object that contains the output of a DSPy module.
     
     Prediction inherits from Example.
@@ -29,6 +33,22 @@ class Prediction(Example):
 
     def set_lm_usage(self, value):
         self._lm_usage = value
+
+    def as_output(self) -> S_co:
+        """Return this prediction's outputs as an instance of its Signature type.
+
+        Enables type-checker-friendly attribute access on output fields:
+        ``predict = dspy.Predict(MySig); predict(...).as_output().my_output_field``
+        is fully typed. Built via ``model_construct`` (no validation); input
+        fields that weren't part of the prediction remain unset.
+        """
+        if self._completions is None or self._completions.signature is None:
+            raise RuntimeError(
+                "Prediction has no associated Signature; `as_output()` is only "
+                "supported for predictions produced by a DSPy module with a "
+                "class-based Signature."
+            )
+        return cast(S_co, self._completions.signature.model_construct(**self._store))
 
     @classmethod
     def from_completions(cls, list_or_dict, signature=None):

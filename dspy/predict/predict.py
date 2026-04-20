@@ -1,6 +1,6 @@
 import logging
 import random
-from typing import Any, Literal, get_args, get_origin
+from typing import Any, Generic, Literal, TypeVar, get_args, get_origin, overload
 
 from pydantic import BaseModel
 from pydantic_core import PydanticUndefined
@@ -16,6 +16,8 @@ from dspy.primitives.prediction import Prediction
 from dspy.signatures.signature import Signature, ensure_signature
 from dspy.utils.callback import BaseCallback
 from dspy.utils.constants import IS_TYPE_UNDEFINED
+
+S = TypeVar("S", bound=Signature)
 
 logger = logging.getLogger(__name__)
 
@@ -40,7 +42,7 @@ def _sanitize_lm_state(lm_state: dict, allow_unsafe_lm_state: bool) -> dict:
     return sanitized_lm_state
 
 
-class Predict(Module, Parameter):
+class Predict(Module, Parameter, Generic[S]):
     """Basic DSPy module that maps inputs to outputs using a language model.
 
     Args:
@@ -54,6 +56,22 @@ class Predict(Module, Parameter):
                 predict = dspy.Predict("q -> a", rollout_id=1, temperature=1.0)
                 predict(q="What is 1 + 52?", config={"rollout_id": 2, "temperature": 1.0})
     """
+
+    @overload
+    def __init__(
+        self: "Predict[Signature]",
+        signature: str,
+        callbacks: list[BaseCallback] | None = None,
+        **config: Any,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self,
+        signature: type[S],
+        callbacks: list[BaseCallback] | None = None,
+        **config: Any,
+    ) -> None: ...
 
     def __init__(self, signature: str | type[Signature], callbacks: list[BaseCallback] | None = None, **config):
         super().__init__(callbacks=callbacks)
@@ -123,13 +141,13 @@ class Predict(Module, Parameter):
             f"`predict({input_fields[0]}=input_value, ...)`."
         )
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self: "Predict[S]", *args: Any, **kwargs: Any) -> "Prediction[S]":
         if args:
             raise ValueError(self._get_positional_args_error_message())
 
         return super().__call__(**kwargs)
 
-    async def acall(self, *args, **kwargs):
+    async def acall(self: "Predict[S]", *args: Any, **kwargs: Any) -> "Prediction[S]":
         if args:
             raise ValueError(self._get_positional_args_error_message())
 
